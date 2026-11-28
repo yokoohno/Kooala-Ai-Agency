@@ -191,15 +191,28 @@
     });
     return out;
   }
+  /* akses web (Google Search): Lennon = riset tren/viral/berita/sosmed untuk ide; Paul = referensi desain/visual yang sedang hype.
+     Task selalu memakai pencarian; chat hanya bila pesan terakhir meminta riset/referensi (hemat kuota & waktu). */
+  const SEARCH_CHAT = {
+    lennon: /viral|tren|trend|berita|hype|lagi (ramai|naik|rame|hot)|trending|sosmed|socmed|media sosial|tiktok|threads|twitter|\bx\b|instagram|reels|google trends|riset|cari(in|kan)?\b|search|terbaru|hari ini|minggu ini/i,
+    paul: /referensi|reference|desain|design|hype|contoh|inspirasi|trend|tren|gaya|style|visual|pinterest|behance|dribbble|cari(in|kan)?\b|riset|search|terbaru/i
+  };
+  function wantsSearch(req) {
+    if (req.emp !== 'lennon' && req.emp !== 'paul') return false;
+    if (req.kind === 'task') return true;
+    if (req.kind !== 'chat' && req.kind !== 'group') return false;
+    const last = [].concat(req.messages || []).reverse().find((m) => m.role === 'user');
+    return !!(last && SEARCH_CHAT[req.emp].test(String(last.content)));
+  }
   async function callGemini(cfg, req, signal) {
     const contents = (req.messages || []).map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: String(m.content) }] }));
-    const research = req.emp === 'lennon' && req.kind === 'task';
+    const research = wantsSearch(req);
     const payload = {
       contents,
       generationConfig: { maxOutputTokens: Math.max(req.maxTokens || 1500, 4096) }
     };
     if (req.system) payload.systemInstruction = { parts: [{ text: req.system }] };
-    if (research) payload.tools = [{ googleSearch: {} }];                 // riset berita/web/tren real-time lewat Google Search
+    if (research) payload.tools = [{ googleSearch: {} }];                 // Lennon: tren/berita/sosmed · Paul: referensi desain — lewat Google Search
     const res = await fetch(geminiBase(cfg) + '/' + encodeURIComponent(cfg.model) + ':generateContent?key=' + encodeURIComponent(cfg.key), {
       method: 'POST', signal, headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload)
     });
@@ -250,7 +263,7 @@
     hits.sort((a, b) => a.i - b.i);
     return hits.map((h, k) => {
       let seg = t.slice(h.i, k + 1 < hits.length ? hits[k + 1].i : t.length);
-      const stop = seg.search(/\n[ \t#*]*(CHECKLIST|CATATAN|PRODUKSI|RINGKASAN|PALET|ASET)\b/); if (stop > 0) seg = seg.slice(0, stop);
+      const stop = seg.search(/\n[ \t#*]*(CHECKLIST|CATATAN|PRODUKSI|RINGKASAN|PALET|ASET|Sumber Referensi)\b/); if (stop > 0) seg = seg.slice(0, stop);
       return { panel: h.n, text: seg.trim().slice(0, 2500) };
     });
   }
@@ -461,7 +474,7 @@
 
   KO.ai = {
     AIError, effective, isApi, builtinAvailable, notReadyReason, humanize,
-    chatRequest, groupRequest, taskRequest, complete, jakartaNow, generatePanelImage, splitPanels, test, testN8n, useN8n, parseDeliverable, SIM_TAG,
+    chatRequest, groupRequest, taskRequest, complete, wantsSearch, jakartaNow, generatePanelImage, splitPanels, test, testN8n, useN8n, parseDeliverable, SIM_TAG,
     get isReal() { return effective().type !== 'simulation'; }
   };
 })();
